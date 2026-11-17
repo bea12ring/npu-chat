@@ -1,0 +1,8 @@
+openvino>=2026.0
+openvino-genai>=2026.0
+numpy
+huggingface_hub
+pywebview
+pillow
+reportlab
+matplotlib

@@ -1,0 +1,7 @@
+# generated locally
+__pycache__/
+*.log
+*.ico
+benchmark_results.json
+NPU_Benchmark_Report.pdf
+report_charts/

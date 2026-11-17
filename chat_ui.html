@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NPU Chat</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1c1a; --ink2: #6b6a65; --line: #e4e2dc;
+    --user: #ecebe5; --accent: #2a78d6; --accent-ink: #ffffff; --code: #f0efea;
+    --ok: #0ca30c; --busy: #e0a000; --err: #d03b3b; --shadow: 0 2px 12px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1b; --panel: #262624; --ink: #f0efec; --ink2: #a9a8a1; --line: #3a3a37;
+      --user: #33332f; --accent: #3987e5; --code: #2e2e2b; --shadow: 0 2px 12px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+    font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  /* header */
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 10px 18px;
+    border-bottom: 1px solid var(--line); background: var(--bg);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none;
+  }
+  .brand h1 { font-size: 15px; margin: 0; line-height: 1.2; }
+  .brand small { color: var(--ink2); font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spacer { flex: 1; }
+  .seg { display: flex; background: var(--user); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button {
+    border: 0; background: transparent; padding: 4px 12px; border-radius: 7px; font-size: 13px;
+    font-weight: 600; color: var(--ink2);
+  }
+  .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .seg button:disabled { cursor: default; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--busy); flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--err); }
+  .dot.busy { animation: pulse 1s infinite ease-in-out; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .ghost {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 12px; font-size: 13px;
+  }
+  .ghost:hover { border-color: var(--ink2); }
+
+  /* chat */
+  main { flex: 1; overflow-y: auto; }
+  .col { max-width: 780px; margin: 0 auto; padding: 24px 20px 12px; }
+  .msg { margin: 0 0 22px; }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .msg.user .bubble {
+    background: var(--user); border-radius: 16px; padding: 9px 15px; max-width: 80%;
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  .msg.ai .body { word-wrap: break-word; }
+  .msg.ai .body p { margin: 0 0 10px; }
+  .msg.ai .body ul, .msg.ai .body ol { margin: 0 0 10px; padding-left: 24px; }
+  .msg.ai .body li { margin: 3px 0; }
+  .msg.ai .body h4 { margin: 14px 0 6px; font-size: 15.5px; }
+  .msg.ai .body code { background: var(--code); border-radius: 5px; padding: 1px 5px; font: 13px Consolas, monospace; }
+  .msg.ai .body pre { background: var(--code); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0 0 10px; }
+  .msg.ai .body pre code { background: none; padding: 0; }
+  .msg.ai .body > :last-child { margin-bottom: 0; }
+  .meta { margin-top: 6px; font-size: 12px; color: var(--ink2); display: flex; gap: 12px; align-items: center; }
+  .meta button { border: 0; background: none; padding: 0; color: var(--ink2); font-size: 12px; text-decoration: underline; }
+  .err-text { color: var(--err); }
+  .thinking { color: var(--ink2); }
+  .thinking span { animation: pulse 1.2s infinite; }
+  .thinking span:nth-child(2) { animation-delay: .2s; }
+  .thinking span:nth-child(3) { animation-delay: .4s; }
+  .caret::after { content: "\25CF"; color: var(--accent); margin-left: 3px; font-size: 11px; animation: pulse 1s infinite; }
+
+  /* empty state */
+  .empty { text-align: center; padding-top: 14vh; }
+  .empty h2 { font-size: 28px; font-weight: 600; margin: 0 0 6px; }
+  .empty p { color: var(--ink2); margin: 0 0 22px; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .chips button {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 18px; padding: 7px 14px; font-size: 13.5px;
+  }
+  .chips button:hover { border-color: var(--accent); }
+
+  /* composer */
+  footer { padding: 6px 20px 16px; }
+  .composer {
+    max-width: 780px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; box-shadow: var(--shadow); display: flex; align-items: flex-end; padding: 8px 8px 8px 16px; gap: 8px;
+  }
+  .composer:focus-within { border-color: var(--ink2); }
+  textarea {
+    flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink);
+    font: inherit; max-height: 200px; padding: 6px 0; line-height: 1.5;
+  }
+  textarea::placeholder { color: var(--ink2); }
+  #sendBtn {
+    width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; flex: none;
+  }
+  #sendBtn:disabled { opacity: .35; cursor: default; }
+  #sendBtn svg { width: 18px; height: 18px; }
+  .hint { max-width: 780px; margin: 6px auto 0; text-align: center; font-size: 11.5px; color: var(--ink2); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">AI</div>
+    <div><h1>NPU Chat</h1><small id="modelName">Local model</small></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="seg" id="devices" title="Choose which processor runs the model"></div>
+  <div class="status"><span class="dot busy" id="dot"></span><span id="statusText">Starting...</span></div>
+  <button class="ghost" id="newBtn" title="Start a new conversation">New chat</button>
+</header>
+
+<main id="scroller">
+  <div class="col" id="chat">
+    <div class="empty" id="empty">
+      <h2>What can I help with?</h2>
+      <p>Runs entirely on this laptop - nothing leaves your computer.</p>
+      <div class="chips">
+        <button>Explain what an NPU does in simple terms</button>
+        <button>Write a polite email asking for a meeting</button>
+        <button>Give me 5 tips to stay productive at work</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="composer">
+    <textarea id="input" rows="1" placeholder="Message NPU Chat..."></textarea>
+    <button id="sendBtn" title="Send (Enter)" disabled></button>
+  </div>
+  <div class="hint">Enter to send, Shift+Enter for a new line. The model can make mistakes.</div>
+</footer>
+
+<script>
+const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+const $ = id => document.getElementById(id);
+const input = $('input'), sendBtn = $('sendBtn'), chat = $('chat'), scroller = $('scroller');
+let ready = false, streaming = false, device = null, cur = null, buf = '', rafPending = false;
+
+const api = () => window.pywebview.api;
+
+/* ---------- tiny markdown renderer (escapes everything first) ---------- */
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function inline(s) {
+  return s.replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+}
+function md(src) {
+  const lines = src.split('\n'), out = [];
+  let para = [], list = null;
+  const flushPara = () => { if (para.length) { out.push('<p>' + inline(esc(para.join('\n'))).replace(/\n/g, '<br>') + '</p>'); para = []; } };
+  const flushList = () => {
+    if (!list) return;
+    const start = list.type === 'ol' && list.start !== 1 ? ` start="${list.start}"` : '';
+    out.push(`<${list.type}${start}>` + list.items.map(t => '<li>' + inline(esc(t)) + '</li>').join('') + `</${list.type}>`);
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if (l.trim().startsWith('```')) {
+      flushPara(); flushList();
+      const code = [];
+      while (++i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i]);
+      out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+    } else if ((m = l.match(/^(#{1,6})\s+(.*)/))) {
+      flushPara(); flushList(); out.push('<h4>' + inline(esc(m[2])) + '</h4>');
+    } else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) {
+      flushPara();
+      if (!list || list.type !== 'ul') { flushList(); list = { type: 'ul', items: [] }; }
+      list.items.push(m[1]);
+    } else if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)/))) {
+      flushPara();
+      if (!list || list.type !== 'ol') { flushList(); list = { type: 'ol', start: +m[1], items: [] }; }
+      list.items.push(m[2]);
+    } else if (!l.trim()) {
+      flushPara();               // blank line: keep an open list so numbering continues
+    } else if (list && /^\s+/.test(l)) {
+      list.items[list.items.length - 1] += ' ' + l.trim();
+    } else {
+      flushList(); para.push(l);
+    }
+  }
+  flushPara(); flushList();
+  return out.join('');
+}
+
+/* ---------- UI helpers ---------- */
+function setStatus(text, kind) {
+  $('statusText').textContent = text;
+  $('dot').className = 'dot ' + (kind || '');
+}
+function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120; }
+function toBottom() { scroller.scrollTop = scroller.scrollHeight; }
+function refreshSend() {
+  sendBtn.innerHTML = streaming ? STOP_ICON : SEND_ICON;
+  sendBtn.title = streaming ? 'Stop generating' : 'Send (Enter)';
+  sendBtn.disabled = !streaming && (!ready || !input.value.trim());
+  document.querySelectorAll('#devices button').forEach(b => b.disabled = streaming);
+}
+function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; refreshSend(); }
+function hideEmpty() { const e = $('empty'); if (e) e.remove(); }
+
+function addUser(text) {
+  const d = document.createElement('div');
+  d.className = 'msg user';
+  d.innerHTML = '<div class="bubble"></div>';
+  d.firstChild.textContent = text;
+  chat.appendChild(d);
+}
+function addAssistant() {
+  const d = document.createElement('div');
+  d.className = 'msg ai';
+  d.innerHTML = '<div class="body"><span class="thinking">Thinking<span>.</span><span>.</span><span>.</span></span></div><div class="meta" hidden></div>';
+  chat.appendChild(d);
+  return d;
+}
+function render(final) {
+  rafPending = false;
+  if (!cur) return;
+  const stick = nearBottom();
+  const body = cur.querySelector('.body');
+  body.innerHTML = md(buf) || '';
+  body.classList.toggle('caret', !final);
+  if (stick) toBottom();
+}
+function copyText(text, btn) {
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1500); };
+  const fallback = () => {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t);
+    t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove();
+  };
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+}
+
+/* ---------- called from Python ---------- */
+function onStatus(text, kind) { setStatus(text, kind); }
+function onLoaded(dev, secs) {
+  device = dev; ready = true;
+  setStatus(`Ready on ${dev} (${secs}s)`, 'ok');
+  refreshSend(); input.focus();
+}
+function onToken(sub) {
+  buf += sub;
+  if (!rafPending) { rafPending = true; requestAnimationFrame(() => render(false)); }
+}
+function onDone(s) {
+  render(true);
+  const meta = cur.querySelector('.meta');
+  meta.hidden = false;
+  meta.innerHTML = `<span>${s.tps} tokens/s</span><span>first token ${s.ttft}s</span><span>${s.device}</span>`
+                 + (s.stopped ? '<span>stopped</span>' : '') + '<button>Copy</button>';
+  const text = buf;
+  meta.querySelector('button').onclick = e => copyText(text, e.target);
+  streaming = false; cur = null; buf = '';
+  setStatus(`Ready on ${device}`, 'ok');
+  refreshSend(); input.focus();
+}
+function onError(msg) {
+  if (cur) {
+    cur.querySelector('.body').innerHTML = '<span class="err-text"></span>';
+    cur.querySelector('.err-text').textContent = msg;
+    cur.querySelector('.body').classList.remove('caret');
+    cur = null; buf = '';
+  }
+  streaming = false;
+  if (!device) ready = false;
+  setStatus(device ? `Ready on ${device}` : 'Model not loaded', device ? 'ok' : 'err');
+  if (!cur && !device) alert(msg);
+  refreshSend();
+}
+
+/* ---------- actions ---------- */
+async function send(text) {
+  text = (text ?? input.value).trim();
+  if (!text || streaming || !ready) return;
+  hideEmpty();
+  addUser(text);
+  cur = addAssistant(); buf = '';
+  streaming = true;
+  input.value = ''; autosize();
+  toBottom();
+  setStatus(`Generating on ${device}...`, 'busy');
+  const ok = await api().send(text);
+  if (!ok) { cur.remove(); cur = null; streaming = false; setStatus(`Ready on ${device}`, 'ok'); refreshSend(); }
+}
+async function selectDevice(dev) {
+  if (streaming || dev === device && ready) return;
+  document.querySelectorAll('#devices button').forEach(b => b.classList.toggle('on', b.dataset.dev === dev));
+  ready = false; refreshSend();
+  setStatus(`Loading model on ${dev}...`, 'busy');
+  const ok = await api().load(dev);
+  if (!ok) setStatus('Busy - try again in a moment', 'busy');
+}
+
+sendBtn.onclick = () => streaming ? api().stop() : send();
+input.addEventListener('input', autosize);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+const EMPTY_HTML = chat.innerHTML;
+function bindChips() { document.querySelectorAll('.chips button').forEach(b => b.onclick = () => send(b.textContent)); }
+bindChips();
+$('newBtn').onclick = async () => {
+  if (streaming) return;
+  if (!(await api().new_chat())) return;
+  chat.innerHTML = EMPTY_HTML;
+  bindChips();
+  input.value = ''; autosize(); input.focus();
+};
+
+window.addEventListener('pywebviewready', async () => {
+  const info = await api().info();
+  $('modelName').textContent = info.model;
+  const seg = $('devices');
+  info.devices.forEach(d => {
+    const b = document.createElement('button');
+    b.textContent = d; b.dataset.dev = d;
+    b.title = { NPU: 'Neural processor - lowest power', GPU: 'Graphics - fastest replies', CPU: 'Processor' }[d] || d;
+    b.onclick = () => selectDevice(d);
+    seg.appendChild(b);
+  });
+  selectDevice(info.devices.includes('NPU') ? 'NPU' : info.devices[0]);
+});
+refreshSend();
+</script>
+</body>
+</html>
