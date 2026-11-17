@@ -11,6 +11,7 @@ Everything runs offline on your own machine after the one-time model download.
 | `npu_demo.py` | Raw compute benchmark (matrix multiplication), or run any ONNX / OpenVINO model with `--model` |
 | `benchmark_report.py` | Benchmarks NPU vs GPU vs CPU and writes `NPU_Benchmark_Report.pdf` |
 | `install_shortcut.py` | Creates the app icon and "NPU Chat" shortcuts on the Desktop and Start menu |
+| `build_exe.py` | Packages the desktop app as `NPU Chat.exe` (no Python needed to run it) |
 
 The chat model is Microsoft **Phi-3.5-mini-instruct** (3.8B parameters, 4-bit), pre-converted for the NPU by Intel:
 [`OpenVINO/Phi-3.5-mini-instruct-int4-cw-ov`](https://huggingface.co/OpenVINO/Phi-3.5-mini-instruct-int4-cw-ov).
@@ -48,6 +49,17 @@ python npu_demo.py --model my_model.onnx   # your own model on the NPU
 python benchmark_report.py                 # full benchmark + PDF report (~4 min)
 python benchmark_report.py --pdf-only      # rebuild the PDF from the last results
 ```
+
+## Build the Windows program (.exe)
+
+```powershell
+pip install pyinstaller
+python build_exe.py              # builds and installs to %LOCALAPPDATA%\Programs\NPU Chat, updates shortcuts
+python build_exe.py --no-install # build only, into .\dist\NPU Chat
+```
+
+The result is a folder (~360 MB) containing `NPU Chat.exe`; copy the whole folder to share it.
+The model is not bundled - it downloads on first launch. The exe logs to `%LOCALAPPDATA%\NPU Chat`.
 
 Watch **Task Manager → Performance → NPU** while something runs to see the NPU working.
 

@@ -5,3 +5,6 @@ __pycache__/
 benchmark_results.json
 NPU_Benchmark_Report.pdf
 report_charts/
+build/
+dist/
+*.spec

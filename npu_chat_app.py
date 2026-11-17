@@ -2,7 +2,7 @@
 NPU Chat - a desktop chat app for the local Phi-3.5-mini model on the Intel NPU (or GPU / CPU).
 
 Start it from the "NPU Chat" desktop shortcut, or:  pythonw npu_chat_app.py
-Errors are written to npu_chat_app.log next to this file.
+Errors are written to npu_chat_app.log next to this file (packaged exe: %LOCALAPPDATA%\\NPU Chat).
 """
 import ctypes
 import json
@@ -12,12 +12,16 @@ import threading
 import time
 import traceback
 
+FROZEN = getattr(sys, "frozen", False)  # True when running as the packaged NPU Chat.exe
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG_PATH = os.path.join(HERE, "npu_chat_app.log")
-ICON_PATH = os.path.join(HERE, "npu_chat.ico")
+RES = getattr(sys, "_MEIPASS", HERE)  # bundled files (chat_ui.html, icon)
+DATA = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "NPU Chat") if FROZEN else HERE
+os.makedirs(DATA, exist_ok=True)
+LOG_PATH = os.path.join(DATA, "npu_chat_app.log")
+ICON_PATH = os.path.join(RES, "npu_chat.ico")
 
-# pythonw has no console: send all output to a log file instead
-if sys.stdout is None or sys.stderr is None or "pythonw" in sys.executable.lower():
+# no console (pythonw or windowed exe): send all output to a log file instead
+if FROZEN or sys.stdout is None or sys.stderr is None or "pythonw" in sys.executable.lower():
     _log = open(LOG_PATH, "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = _log
 
@@ -177,7 +181,7 @@ def main():
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Local.NPUChat")
     except Exception:
         pass
-    with open(os.path.join(HERE, "chat_ui.html"), encoding="utf-8") as f:
+    with open(os.path.join(RES, "chat_ui.html"), encoding="utf-8") as f:
         html = f.read()
     api = Api()
     api._window = webview.create_window(APP_TITLE, html=html, js_api=api, width=1000, height=780,

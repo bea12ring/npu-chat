@@ -28,9 +28,14 @@ def make_icon():
     img.save(ICON, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 
-def make_shortcuts():
-    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    env = dict(os.environ, SC_TARGET=pythonw, SC_ARGS=f'"{APP}"', SC_DIR=HERE, SC_ICON=ICON)
+def make_shortcuts(exe=None):
+    """Point the shortcuts at the packaged exe if given, otherwise at pythonw + npu_chat_app.py."""
+    if exe:
+        target, args, workdir, icon = exe, "", os.path.dirname(exe), exe
+    else:
+        target = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        args, workdir, icon = f'"{APP}"', HERE, ICON
+    env = dict(os.environ, SC_TARGET=target, SC_ARGS=args, SC_DIR=workdir, SC_ICON=icon)
     ps = r"""
 $shell = New-Object -ComObject WScript.Shell
 $places = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))
