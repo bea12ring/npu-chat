@@ -72,3 +72,8 @@ always-on AI work, and the GPU when you want the fastest replies.
   long conversations to stay inside it.
 - The 4-bit model occasionally produces a garbled word; this comes from the compression, not the NPU.
 - Desktop app errors are written to `npu_chat_app.log`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Phi-3.5-mini model is distributed separately under its own
+MIT licence by Microsoft; OpenVINO is Apache-2.0.
