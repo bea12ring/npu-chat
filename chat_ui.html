@@ -34,7 +34,14 @@
     display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none;
   }
   .brand h1 { font-size: 15px; margin: 0; line-height: 1.2; }
-  .brand small { color: var(--ink2); font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #modelSel {
+    display: block; max-width: 290px; margin-top: 1px; padding: 1px 4px 1px 2px; font: 12px "Segoe UI", sans-serif;
+    color: var(--ink2); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+  }
+  #modelSel:hover { border-color: var(--line); color: var(--ink); }
+  #modelSel:disabled { cursor: default; opacity: .7; }
+  #modelSel option { color: var(--ink); background: var(--panel); }
+  header { flex-wrap: wrap; row-gap: 8px; }
   .spacer { flex: 1; }
   .seg { display: flex; background: var(--user); border-radius: 9px; padding: 3px; gap: 2px; }
   .seg button {
@@ -116,7 +123,7 @@
 <header>
   <div class="brand">
     <div class="logo">AI</div>
-    <div><h1>NPU Chat</h1><small id="modelName">Local model</small></div>
+    <div><h1>NPU Chat</h1><select id="modelSel" title="Choose the AI model"></select></div>
   </div>
   <div class="spacer"></div>
   <div class="seg" id="devices" title="Choose which processor runs the model"></div>
@@ -214,8 +221,10 @@ function refreshSend() {
   sendBtn.innerHTML = streaming ? STOP_ICON : SEND_ICON;
   sendBtn.title = streaming ? 'Stop generating' : 'Send (Enter)';
   sendBtn.disabled = !streaming && (!ready || !input.value.trim());
-  document.querySelectorAll('#devices button').forEach(b => b.disabled = streaming);
+  document.querySelectorAll('#devices button').forEach(b => b.disabled = streaming || loadingNow);
+  document.getElementById('modelSel').disabled = streaming || loadingNow;
 }
+let loadingNow = false;
 function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; refreshSend(); }
 function hideEmpty() { const e = $('empty'); if (e) e.remove(); }
 
@@ -253,9 +262,12 @@ function copyText(text, btn) {
 
 /* ---------- called from Python ---------- */
 function onStatus(text, kind) { setStatus(text, kind); }
-function onLoaded(dev, secs) {
-  device = dev; ready = true;
-  setStatus(`Ready on ${dev} (${secs}s)`, 'ok');
+function onLoaded(dev, secs, id, name) {
+  device = dev; modelId = id; modelName = name; ready = true; loadingNow = false;
+  const m = models.find(x => x.id === id);
+  if (m) m.downloaded = true;
+  fillModels(id);
+  setStatus(`Ready: ${name} on ${dev} (${secs}s)`, 'ok');
   refreshSend(); input.focus();
 }
 function onToken(sub) {
@@ -266,12 +278,12 @@ function onDone(s) {
   render(true);
   const meta = cur.querySelector('.meta');
   meta.hidden = false;
-  meta.innerHTML = `<span>${s.tps} tokens/s</span><span>first token ${s.ttft}s</span><span>${s.device}</span>`
+  meta.innerHTML = `<span>${s.tps} tokens/s</span><span>first token ${s.ttft}s</span><span>${esc(s.model || '')} on ${s.device}</span>`
                  + (s.stopped ? '<span>stopped</span>' : '') + '<button>Copy</button>';
   const text = buf;
   meta.querySelector('button').onclick = e => copyText(text, e.target);
   streaming = false; cur = null; buf = '';
-  setStatus(`Ready on ${device}`, 'ok');
+  setStatus(`Ready: ${modelName} on ${device}`, 'ok');
   refreshSend(); input.focus();
 }
 function onError(msg) {
@@ -281,9 +293,9 @@ function onError(msg) {
     cur.querySelector('.body').classList.remove('caret');
     cur = null; buf = '';
   }
-  streaming = false;
+  streaming = false; loadingNow = false;
   if (!device) ready = false;
-  setStatus(device ? `Ready on ${device}` : 'Model not loaded', device ? 'ok' : 'err');
+  setStatus(device ? `Ready: ${modelName} on ${device}` : 'Model not loaded - pick another model or device', device ? 'ok' : 'err');
   if (!cur && !device) alert(msg);
   refreshSend();
 }
@@ -302,13 +314,61 @@ async function send(text) {
   const ok = await api().send(text);
   if (!ok) { cur.remove(); cur = null; streaming = false; setStatus(`Ready on ${device}`, 'ok'); refreshSend(); }
 }
+/* ---------- models ---------- */
+let models = [], modelId = null, modelName = '', wantedDevice = null;
+const modelSel = $('modelSel');
+
+function fillModels(selected) {
+  modelSel.innerHTML = '';
+  models.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id;
+    o.textContent = m.name + (m.gb ? `  ·  ${m.gb} GB` : '')
+                  + (m.npu_ok === false ? '  ·  no NPU' : m.npu ? '  ·  NPU-tuned' : '')
+                  + (m.downloaded ? '' : '  ·  download');
+    o.title = m.note || m.id;
+    modelSel.appendChild(o);
+  });
+  const c = document.createElement('option');
+  c.value = '__custom'; c.textContent = 'Custom model...';
+  modelSel.appendChild(c);
+  modelSel.value = selected;
+}
+
+async function loadModel(id) {
+  if (streaming) return;
+  ready = false; loadingNow = true; refreshSend();
+  const ok = await api().load(wantedDevice, id);
+  if (!ok) { loadingNow = false; refreshSend(); setStatus('Busy - try again in a moment', 'busy'); modelSel.value = modelId || id; }
+}
+
+modelSel.onchange = async () => {
+  let id = modelSel.value;
+  if (id === '__custom') {
+    const typed = prompt('Hugging Face model id (an OpenVINO model, e.g. OpenVINO/Qwen3-8B-int4-cw-ov) or a folder path:');
+    if (!typed) { modelSel.value = modelId; return; }
+    const chk = await api().check_custom(typed);
+    if (!chk.ok) { alert(chk.error); modelSel.value = modelId; return; }
+    if (!models.find(m => m.id === chk.id)) models.push({ id: chk.id, name: chk.name, gb: null, npu: false, note: 'Custom model', downloaded: false });
+    fillModels(chk.id);
+    id = chk.id;
+  }
+  const m = models.find(x => x.id === id);
+  if (m && !m.downloaded) {
+    const size = m.gb ? `${m.gb} GB` : 'several GB';
+    if (!confirm(`Download ${m.name} (${size})? It is saved on this PC, so this only happens once.`)) { modelSel.value = modelId; return; }
+  }
+  loadModel(id);
+};
+
 async function selectDevice(dev) {
   if (streaming || dev === device && ready) return;
+  wantedDevice = dev;
   document.querySelectorAll('#devices button').forEach(b => b.classList.toggle('on', b.dataset.dev === dev));
-  ready = false; refreshSend();
-  setStatus(`Loading model on ${dev}...`, 'busy');
-  const ok = await api().load(dev);
-  if (!ok) setStatus('Busy - try again in a moment', 'busy');
+  ready = false; loadingNow = true; refreshSend();
+  setStatus(`Loading on ${dev}...`, 'busy');
+  const ok = await api().load(dev, modelSel.value === '__custom' ? modelId : modelSel.value);
+  if (!ok) { loadingNow = false; refreshSend(); setStatus('Busy - try again in a moment', 'busy'); }
 }
 
 sendBtn.onclick = () => streaming ? api().stop() : send();
@@ -329,7 +389,8 @@ $('newBtn').onclick = async () => {
 
 window.addEventListener('pywebviewready', async () => {
   const info = await api().info();
-  $('modelName').textContent = info.model;
+  models = info.models;
+  fillModels(info.model);
   const seg = $('devices');
   info.devices.forEach(d => {
     const b = document.createElement('button');
@@ -338,7 +399,7 @@ window.addEventListener('pywebviewready', async () => {
     b.onclick = () => selectDevice(d);
     seg.appendChild(b);
   });
-  selectDevice(info.devices.includes('NPU') ? 'NPU' : info.devices[0]);
+  selectDevice(info.device);
 });
 refreshSend();
 </script>

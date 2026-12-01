@@ -91,7 +91,7 @@ def generate_once(pipe, prompt, max_new_tokens):
     import openvino_genai as ov_genai
     history = ov_genai.ChatHistory()
     history.append({"role": "user", "content": prompt})
-    cfg = ov_genai.GenerationConfig()
+    cfg = pipe.get_generation_config()  # keeps the model's stop tokens
     cfg.max_new_tokens = max_new_tokens
     res = pipe.generate(history, cfg)
     m = res.perf_metrics

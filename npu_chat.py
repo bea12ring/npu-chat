@@ -45,7 +45,7 @@ def load_pipeline(path: str, device: str) -> ov_genai.LLMPipeline:
 
 def ask(pipe, history, max_new_tokens, repetition_penalty=1.0):
     """Generate the assistant's reply to the conversation in `history`; returns the reply text."""
-    cfg = ov_genai.GenerationConfig()
+    cfg = pipe.get_generation_config()  # keeps the model's stop tokens (e.g. <|end|>)
     cfg.max_new_tokens = max_new_tokens
     cfg.repetition_penalty = repetition_penalty
     status = getattr(ov_genai, "StreamingStatus", None)

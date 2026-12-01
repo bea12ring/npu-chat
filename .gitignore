@@ -8,3 +8,4 @@ report_charts/
 build/
 dist/
 *.spec
+settings.json
